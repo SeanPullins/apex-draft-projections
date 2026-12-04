@@ -1,0 +1,36 @@
+name: CFBD Player Attribution Pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Reconcile named passer against known box score
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,re,urllib.request,urllib.parse,collections
+          p={"year":2026,"week":7,"team":"Notre Dame","seasonType":"regular"}
+          req=urllib.request.Request("https://api.collegefootballdata.com/plays?"+urllib.parse.urlencode(p),headers={"Authorization":"Bearer "+os.environ["CFBD_API_KEY"]})
+          with urllib.request.urlopen(req,timeout=25) as r: rows=json.load(r)
+          assert rows and all(str(r["gameId"])=="401856809" for r in rows)
+          assert len({r["id"] for r in rows})==len(rows)
+          types={"Pass Reception","Pass Incompletion","Passing Touchdown","Interception","Interception Return Touchdown"}
+          candidates=[r for r in rows if r["offense"]=="Notre Dame" and r["playType"] in types]
+          named=[r for r in candidates if re.match(r"^\s*C\.?\s*J\.?\s+Carr\b",r["playText"],re.I)]
+          ambiguous=len(candidates)-len(named)
+          counts=collections.Counter(r["playType"] for r in named)
+          actual={"attempts":len(named),"completions":counts["Pass Reception"]+counts["Passing Touchdown"],"yards":sum(r["yardsGained"] for r in named if r["playType"] in {"Pass Reception","Passing Touchdown"}),"td":counts["Passing Touchdown"],"int":counts["Interception"]+counts["Interception Return Touchdown"]}
+          expected={"attempts":49,"completions":27,"yards":261,"td":0,"int":0}
+          print("Observed:",json.dumps(actual))
+          print("Expected:",json.dumps(expected))
+          print("Ambiguous passing rows:",ambiguous)
+          print("Other offensive play types:",dict(collections.Counter(r["playType"] for r in rows if r["offense"]=="Notre Dame" and r["playType"] not in types)))
+          if actual!=expected or ambiguous:
+              raise SystemExit("REJECTED: passing attribution does not reconcile")
+          print("Passing-only reconciliation passed against prior CFBD box score; rushing, sacks, penalties and independent source verification still pending.")
+          PY
