@@ -1,0 +1,37 @@
+name: CFBD Play-by-Play Pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect one week of Notre Dame play data
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, urllib.request, urllib.parse, urllib.error, json, collections
+          key = os.environ.get("CFBD_API_KEY")
+          if not key:
+              raise SystemExit("Missing credential")
+          params = urllib.parse.urlencode({"year":2026,"week":7,"team":"Notre Dame","seasonType":"regular"})
+          req = urllib.request.Request("https://api.collegefootballdata.com/plays?"+params, headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+          try:
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  rows=json.load(response)
+          except urllib.error.HTTPError as exc:
+              raise SystemExit("CFBD HTTP status: "+str(exc.code))
+          except urllib.error.URLError:
+              raise SystemExit("Network request failed")
+          if not isinstance(rows,list) or not rows or not all(isinstance(r,dict) for r in rows):
+              raise SystemExit("No usable play records")
+          fields=sorted(set().union(*(r.keys() for r in rows)))
+          print("Play records:",len(rows))
+          print("Fields:",json.dumps(fields))
+          print("Non-null counts:",json.dumps({f:sum(r.get(f) is not None for r in rows) for f in fields}))
+          print("Game IDs:",json.dumps(sorted(set(str(r.get("gameId")) for r in rows))))
+          print("Play types:",json.dumps(collections.Counter(str(r.get("playType")) for r in rows)))
+          PY
