@@ -1,0 +1,31 @@
+name: CFBD API Check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify CFBD API access
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, urllib.request, urllib.error, json
+          key = os.environ.get("CFBD_API_KEY")
+          if not key:
+              raise SystemExit("CFBD_API_KEY missing")
+          req = urllib.request.Request("https://api.collegefootballdata.com/teams/fbs?year=2026", headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+          try:
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  data = json.load(response)
+                  if not isinstance(data, list) or not data:
+                      raise SystemExit("Unexpected or empty response")
+                  print("CFBD API authentication succeeded. Team records:", len(data))
+          except urllib.error.HTTPError as exc:
+              raise SystemExit("CFBD HTTP status: " + str(exc.code))
+          except urllib.error.URLError:
+              raise SystemExit("CFBD network request failed")
+          PY
