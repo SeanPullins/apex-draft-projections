@@ -1,0 +1,43 @@
+name: CFBD Game Reconciliation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compare game feed and player box score
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.parse,urllib.error,collections
+          key=os.environ["CFBD_API_KEY"]
+          def get(path,params):
+              req=urllib.request.Request("https://api.collegefootballdata.com"+path+"?"+urllib.parse.urlencode(params),headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(path+" HTTP "+str(e.code))
+          p={"year":2026,"week":7,"team":"Notre Dame","seasonType":"regular"}
+          plays=get("/plays",p)
+          games=get("/games",p)
+          stats=get("/games/players",p)
+          ids={str(r["gameId"]) for r in plays}
+          print("Game IDs:",sorted(ids))
+          print("Game metadata:",json.dumps([{k:g.get(k) for k in ("id","homeTeam","awayTeam","homePoints","awayPoints","completed","startDate")} for g in games if str(g.get("id")) in ids]))
+          print("Unique play IDs:",len({r["id"] for r in plays}),"rows:",len(plays))
+          print("Periods:",sorted({r["period"] for r in plays}))
+          print("Offense counts:",dict(collections.Counter(r["offense"] for r in plays)))
+          for g in stats:
+              if str(g.get("id")) not in ids: continue
+              for t in g.get("teams",[]):
+                  if t.get("team")!="Notre Dame": continue
+                  for c in t.get("categories",[]):
+                      if c.get("name") not in ("passing","rushing"): continue
+                      print("Box category:",c.get("name"),json.dumps(c.get("types",[])))
+          print("Diagnostic only: no player-level metrics approved.")
+          PY
