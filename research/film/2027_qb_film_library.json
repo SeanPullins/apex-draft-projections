@@ -1,0 +1,51 @@
+{
+  "as_of": "2026-12-03",
+  "status": "initial_discovery_not_complete",
+  "prospect_surnames": [
+    "Moore",
+    "Manning",
+    "Sayin",
+    "Carr",
+    "Mestemaker",
+    "Mensah",
+    "Maiava",
+    "Chambliss",
+    "Hoover",
+    "Sorsby",
+    "Bailey",
+    "Williams",
+    "Leavitt",
+    "Sellers",
+    "Lagway",
+    "Iamaleava",
+    "Lindsey"
+  ],
+  "videos": [
+    {
+      "prospect": "Julian Sayin",
+      "team": "Ohio State",
+      "opponent": "Texas",
+      "game_date": "2026-09-12",
+      "url": "https://www.youtube.com/watch?v=rLGHwTNLJEU",
+      "video_id": "rLGHwTNLJEU",
+      "channel": "College Football Cutups",
+      "classification_claim": "All-22 every play",
+      "verification": "search metadata only",
+      "frame_verified": false,
+      "rights": "unknown",
+      "official_passing_attempts": 32,
+      "official_passing_yards": 278,
+      "official_interceptions": 1,
+      "official_source": "https://ohiostatebuckeyes.com/documents/download/2026/11/8/10_Northwestern.pdf",
+      "eligible_for_ingestion": false
+    }
+  ],
+  "other_sources": [
+    {
+      "url": "https://www.brownsfilmbreakdown.com/p/2027-nfl-draft-quarterback-film-database",
+      "access": "subscription",
+      "ingestion": false
+    }
+  ],
+  "notes": "No footage downloaded. Registry identities and eligibility pending verification. No coverage claims or rankings changes."
+}
