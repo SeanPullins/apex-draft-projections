@@ -1,0 +1,38 @@
+name: CFBD Attribution Diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect attribution structure
+        env:
+          CFBD_API_KEY: ${{ secrets.CFBD_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,re,urllib.request,urllib.parse,urllib.error,collections
+          def get(path,p):
+              req=urllib.request.Request("https://api.collegefootballdata.com"+path+"?"+urllib.parse.urlencode(p),headers={"Authorization":"Bearer "+os.environ["CFBD_API_KEY"]})
+              with urllib.request.urlopen(req,timeout=25) as r: return json.load(r)
+          p={"year":2026,"week":7,"team":"Notre Dame","seasonType":"regular"}
+          rows=get("/plays",p)
+          types={"Pass Reception","Pass Incompletion","Passing Touchdown","Interception","Interception Return Touchdown"}
+          candidates=[r for r in rows if r["offense"]=="Notre Dame" and r["playType"] in types]
+          print("Passing candidate count:",len(candidates))
+          print("Carr surname mentions:",sum(bool(re.search(r"\bCarr\b",r["playText"],re.I)) for r in candidates))
+          print("Pass types:",dict(collections.Counter(r["playType"] for r in candidates)))
+          print("Completed yards:",sum(r["yardsGained"] for r in candidates if r["playType"] in {"Pass Reception","Passing Touchdown"}))
+          try:
+              stats=get("/plays/stats",{"year":2026,"week":7,"team":"Notre Dame","gameId":401856809})
+              print("Structured stat rows:",len(stats))
+              if stats and isinstance(stats[0],dict):
+                  print("Structured fields:",sorted(stats[0]))
+                  print("Stat types:",dict(collections.Counter(str(s.get("statType")) for s in stats)))
+                  print("Carr ID matches:",sum(str(s.get("athleteId"))=="5079369" for s in stats))
+          except urllib.error.HTTPError as e:
+              print("Structured stats HTTP status:",e.code)
+          print("Diagnostic only; no player attribution approved.")
+          PY
