@@ -1,0 +1,34 @@
+name: Gemini API check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Authenticate and list available models without generating content
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          key = os.environ.get('GEMINI_API_KEY')
+          if not key:
+              raise SystemExit('Secret unavailable')
+          req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', headers={'x-goog-api-key': key})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  data = json.load(response)
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f'Gemini API returned HTTP {exc.code}')
+          except Exception:
+              raise SystemExit('Gemini API connection failed')
+          print('Gemini API authentication succeeded.')
+          for model in data.get('models', []):
+              if 'generateContent' in model.get('supportedGenerationMethods', []):
+                  print(model['name'])
+          print('No content generation requested. Model listing does not verify billing or video capability.')
+          PY
