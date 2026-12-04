@@ -1,0 +1,51 @@
+name: Gemini Football Film Pilot
+on:
+  workflow_dispatch:
+    inputs:
+      authorized_footage:
+        description: Confirm permission to process the referenced public footage with Gemini
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: gemini-film-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: inputs.authorized_footage
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Run one bounded video inference
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          model="gemini-2.5-flash-lite"
+          url="https://www.youtube.com/watch?v=IEJxgdYquac"
+          parts=[{"fileData":{"fileUri":url},"videoMetadata":{"startOffset":"44s","endOffset":"66s","fps":4}},{"text":"Inspect visible football footage only, ignoring narration and prior knowledge. Return JSON with clip_contains_live_play (boolean), camera_angle, snap_seconds, release_seconds, first_visible_pressure_seconds, quarterback_movement, visible_evidence, limitations. Times relative to source video; null if not visible or ambiguous. Do not invent a play, identify players, or grade talent. If multiple plays or replay, report ambiguity."}]
+          body={"contents":[{"parts":parts}],"generationConfig":{"maxOutputTokens":1024,"temperature":0,"responseMimeType":"application/json","thinkingConfig":{"thinkingBudget":0}}}
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",data=json.dumps(body).encode(),headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"})
+          try:
+              with urllib.request.urlopen(req,timeout=120) as r: result=json.load(r)
+          except urllib.error.HTTPError as e:
+              raise SystemExit("Gemini HTTP status: "+str(e.code))
+          except urllib.error.URLError:
+              raise SystemExit("Gemini network error")
+          print("Usage:",json.dumps(result.get("usageMetadata",{})))
+          candidates=result.get("candidates",[])
+          if not candidates: raise SystemExit("No candidate returned")
+          candidate=candidates[0]
+          if candidate.get("finishReason")!="STOP": raise SystemExit("Incomplete generation")
+          raw="".join(p.get("text","") for p in candidate.get("content",{}).get("parts",[]) if not p.get("thought"))
+          try: obs=json.loads(raw)
+          except ValueError: raise SystemExit("Invalid JSON")
+          if not isinstance(obs,dict) or type(obs.get("clip_contains_live_play")) is not bool: raise SystemExit("Invalid observation")
+          for k in ("snap_seconds","release_seconds","first_visible_pressure_seconds"):
+              v=obs.get(k)
+              if v is not None and (type(v) not in (int,float) or not 44<=v<=66): raise SystemExit("Timestamp outside requested window")
+          print("Observation (unvalidated research):",json.dumps(obs))
+          PY
