@@ -1,0 +1,31 @@
+name: Gemini Alternative Model Check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Test alternative model
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          key=os.environ["GEMINI_API_KEY"]
+          model="gemini-3.8-flash"
+          body={"model":model,"input":"Reply with the single word READY."}
+          req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/interactions",data=json.dumps(body).encode(),headers={"x-goog-api-key":key,"Content-Type":"application/json"})
+          try:
+              with urllib.request.urlopen(req,timeout=60) as r: result=json.load(r)
+          except urllib.error.HTTPError as e:
+              print("HTTP status:",e.code)
+              raise SystemExit(1)
+          print("Model:",model)
+          print("Status:",result.get("status"))
+          print("Usage:",json.dumps(result.get("usage",{})))
+          print("Response:",json.dumps(result.get("steps",[]))[:1000])
+          if result.get("status")!="completed": raise SystemExit("Not completed")
+          PY
